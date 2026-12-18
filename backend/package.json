@@ -42,6 +42,7 @@
     "test:tracking": "node src/tracking/trackingService.test.js && node src/controllers/trackingController.test.js",
     "test:tracking-mongo": "node src/scripts/testTrackingMongoIntegration.js",
     "admin:bootstrap:local": "node src/scripts/bootstrapFirstAdmin.js",
+    "db:sync-indexes": "node src/scripts/syncLocalIndexes.js",
     "test:db": "node src/scripts/testDatabaseConnectivity.js",
     "test:mailer": "node src/utils/mailer.test.js",
     "test:unit": "npm run test:cancellation && npm run test:contact && npm run test:features && npm run test:refunds && npm run test:mailer && npm run test:meta"
