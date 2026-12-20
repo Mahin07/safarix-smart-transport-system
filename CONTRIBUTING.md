@@ -25,15 +25,18 @@ test: cover cancellation fee tiers
 ## Checks before you commit
 
 ```bash
-cd backend       && npm run test:unit
-cd passenger-web && npm test && npm run build
-cd admin-portal  && npm run test:api-contract && npm run build
+cd backend       && npm run test:ci
+cd passenger-web && npm test && VITE_API_BASE_URL=https://example.invalid/api/v1 npm run build
+cd admin-portal  && npm test && VITE_API_BASE_URL=https://example.invalid/api/v1 npm run build
 ```
+
+The same checks, plus a committed-secrets check and a dependency audit, run in GitHub Actions on
+every push and pull request.
 
 ## Rules
 
 - **Never commit secrets.** `.env` files are ignored; add new variable names (with empty values and a short comment) to the matching `.env.example`.
-- Do not commit `node_modules`, build output (`dist/`, `build/`), logs, database dumps or personal data.
+- Do not commit `node_modules`, build output (`dist/`, `build/`), logs, database dumps, personal data or AI assistant/coding-tool files.
 - Keep business logic changes covered by a test where the area already has tests.
 - Follow the existing code style of the app you are changing.
 - Update the README or docs when setup, scripts or environment variables change.

@@ -3,6 +3,7 @@ import { useLocalNetwork } from "../utils/localNetworkApi.js";
 import { Link } from "react-router-dom";
 import { Arrow, Pin, Route as RouteIcon, Search, Check, BusMark } from "../components/icons.jsx";
 import { SelectField } from "../components/FormControls.jsx";
+import LiveLocationMap from "../components/LiveLocationMap.jsx";
 import LocalBusCard from "../components/local/LocalBusCard.jsx";
 import {
   LOCAL_ROUTES,
@@ -266,6 +267,14 @@ function RouteResults({ route, locations, trackingUnavailable, from, to }) {
   const routeBuses = getLocalBusesForRoute(route.routeId)
     .map((bus) => ({ bus, location: findLocalBusLocation(locations, bus.busNumber) }))
     .filter(({ location }) => location?.location);
+  const mapMarkers = routeBuses.map(({ bus, location }) => ({
+    id: bus.busId,
+    latitude: location.location.latitude,
+    longitude: location.location.longitude,
+    title: `Bus ${bus.busNumber}`,
+    subtitle: `${getRouteSummary(route)} · ${location.locationStatus === "CURRENT" ? "Live" : "Last report"}`,
+    badge: bus.busNumber,
+  }));
 
   return (
     <div className="flex flex-col gap-5">
@@ -285,6 +294,9 @@ function RouteResults({ route, locations, trackingUnavailable, from, to }) {
           ? "Live bus locations could not be loaded. Route details are still available below."
           : "Live location is shown only when a conductor device reports a GPS position. No simulated ETA is displayed."}
       </p>
+      {mapMarkers.length > 0 && (
+        <LiveLocationMap markers={mapMarkers} heightClass="h-64 sm:h-72" />
+      )}
       <ul className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {routeBuses.length === 0 ? (
           <li className="card rounded-2xl border border-blue-100 bg-white/95 p-5 text-sm leading-relaxed text-ink-400 shadow-card lg:col-span-2">

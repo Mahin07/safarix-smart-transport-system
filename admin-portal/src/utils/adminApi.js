@@ -9,7 +9,7 @@ export const normalizeAdminRecord = (entity, record) => {
   if (!record || typeof record !== 'object') return record
   const id = record.id || record._id
   if (entity === 'users') return { ...record, id, name: record.profile?.fullName || record.email, phone: record.mobile, date: record.createdAt, bookings: record.profile?.bookingCount ?? 0, spent: record.profile?.totalSpent ?? 0 }
-  if (entity === 'drivers') return { ...record, id, employeeId: record.employeeId || record.id, role: 'Driver', name: record.fullName, license: record.licenseNumber, expiry: record.licenseExpiry ? String(record.licenseExpiry).slice(0, 10) : '', experience: record.experienceYears, status: normalizeStatus(record.status) }
+  if (entity === 'drivers') return { ...record, id, employeeId: record.employeeId || record.id, role: 'Driver', name: record.fullName, bus: record.assignedBusId?.busNumber || '', license: record.licenseNumber, expiry: record.licenseExpiry ? String(record.licenseExpiry).slice(0, 10) : '', experience: record.experienceYears, status: normalizeStatus(record.status) }
   if (entity === 'conductors') return { ...record, id, employeeId: record.employeeId || record.id, role: 'Conductor', name: record.fullName, bus: record.assignedBusId?.busNumber || '', status: normalizeStatus(record.status) }
   if (entity === 'maintenance') return { ...record, id, bus: record.busId?.busNumber || '', type: normalizeStatus(record.workType), date: record.startDate ? String(record.startDate).slice(0, 10) : '', completion: record.completionDate ? String(record.completionDate).slice(0, 10) : '', detail: record.description, status: normalizeStatus(record.status) }
   if (entity === 'bookings') return { ...record, id, number: record.pnr, passenger: record.passengerName || record.userId?.email || '', bus: record.busId?.busNumber || '', route: record.routeId?.routeName || '', date: record.journeyDate, fare: record.totalAmount, seats: record.seatNumbers?.join(', ') || '—', payment: record.paymentStatus === 'DEMO' ? 'Demo payment · not actual payment' : record.paymentStatus ? normalizeStatus(record.paymentStatus) : 'No payment record', status: normalizeStatus(record.status) }
@@ -61,8 +61,16 @@ const toApiPayload = (entity, draft, previous) => {
   }
   if (entity === 'schedules') {
     const fare = merged.baseFare ?? String(merged.fare || '').replace(/[^\d.]/g, '')
+    const busChanged = previous && draft.bus !== undefined && draft.bus !== previous.bus
+    const routeChanged = previous && draft.route !== undefined && draft.route !== previous.route
+    const driverId = draft.driverId !== undefined ? draft.driverId : draft.driver !== undefined && draft.driver !== previous?.driver ? null : merged.driverId
+    const conductorId = draft.conductorId !== undefined ? draft.conductorId : draft.conductor !== undefined && draft.conductor !== previous?.conductor ? null : merged.conductorId
     return {
       ...merged,
+      busId: busChanged ? undefined : merged.busId,
+      routeId: routeChanged ? undefined : merged.routeId,
+      driverId,
+      conductorId,
       date: merged.date || merged.travelDate,
       departure: merged.departure || merged.departureTime,
       arrival: merged.arrival || merged.arrivalTime,
@@ -74,13 +82,18 @@ const toApiPayload = (entity, draft, previous) => {
 }
 
 export const listAdminRecords = async (entity, options = {}) => {
-  const { page = 1, limit = 100, search = '' } = options
-  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...(search.trim() ? { search: search.trim() } : {}) }).toString()
+  const { page = 1, limit = 100, search = '', assigned = '' } = options
+  const query = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+    ...(search.trim() ? { search: search.trim() } : {}),
+  }).toString()
   const path = entity === 'staff' ? '/admin/drivers' : entity === 'group-reservations' ? '/admin/group-reservations' : `/admin/${entity}`
   if (entity === 'staff') {
     if (options.type) {
       const type = options.type === 'CONDUCTOR' ? 'conductors' : 'drivers'
-      const response = await apiClient.get(`/admin/staff?${query}&type=${type === 'drivers' ? 'DRIVER' : 'CONDUCTOR'}`)
+      const extra = assigned && assigned !== 'all' ? `&assigned=${encodeURIComponent(assigned)}` : ''
+      const response = await apiClient.get(`/admin/staff?${query}&type=${type === 'drivers' ? 'DRIVER' : 'CONDUCTOR'}${extra}`)
       return { rows: (response?.data || []).map((row) => normalizeAdminRecord(type, row)), pagination: response.pagination || { page, limit, total: response?.data?.length || 0 } }
     }
     const [drivers, conductors] = await Promise.all([apiClient.get(`/admin/drivers?${query}`), apiClient.get(`/admin/conductors?${query}`)])
@@ -103,7 +116,7 @@ export const saveAdminRecord = async (entity, draft, previous) => {
     const type = draft.role === 'Conductor' || previous?.role === 'Conductor' ? 'conductors' : 'drivers'
     const id = previous?.id
     const body = type === 'drivers'
-      ? { employeeId: draft.employeeId || draft.id, fullName: draft.name, phone: draft.phone, licenseNumber: draft.license, licenseExpiry: draft.expiry || undefined, experienceYears: Number(String(draft.experience || 0).replace(/[^\d.]/g, '')), status: String(draft.status || 'Active').toUpperCase() }
+      ? { employeeId: draft.employeeId || draft.id, fullName: draft.name, phone: draft.phone, licenseNumber: draft.license, licenseExpiry: draft.expiry || undefined, experienceYears: Number(String(draft.experience || 0).replace(/[^\d.]/g, '')), status: String(draft.status || 'Active').toUpperCase(), ...(Object.hasOwn(draft, 'busId') ? { assignedBusId: draft.busId } : {}) }
       : id
         ? { fullName: draft.name, phone: draft.phone, conductorType: draft.conductorType, status: String(draft.status || 'Active').toUpperCase(), ...(Object.hasOwn(draft, 'busId') ? { assignedBusId: draft.busId } : {}) }
         : { employeeId: draft.employeeId, fullName: draft.name, phone: draft.phone, mobile: draft.phone, email: draft.email, password: draft.password, conductorType: draft.conductorType, ...(draft.busId ? { assignedBusId: draft.busId } : {}) }
@@ -166,4 +179,5 @@ export const processAdminRefund = (id) => apiClient.post(`/admin/refunds/${encod
 export const settleAdminRefundManually = (id) => apiClient.post(`/admin/refunds/${encodeURIComponent(id)}/settle-manually`, {})
 
 export const getAdminLiveBuses = () => apiClient.get('/admin/live-buses')
+export const getAdminBusTypes = () => apiClient.get('/admin/buses/types')
 export const getAdminAlerts = () => apiClient.get('/admin/alerts')

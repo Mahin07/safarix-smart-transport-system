@@ -13,8 +13,15 @@ The original license text is preserved unchanged in [admin-portal/LICENSE](./adm
 and applies to the CoreUI template code. The SAFARIX-specific code (pages, data layer, styling,
 and everything outside the template) is covered by the root [LICENSE](./LICENSE).
 
+## Maps
+
+The live tracking maps use [Leaflet](https://leafletjs.com/) (BSD-2-Clause) with map tiles and data
+from [OpenStreetMap](https://www.openstreetmap.org/copyright) (© OpenStreetMap contributors, data
+under the Open Database License). The maps display this attribution, and tile use follows the
+[OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+
 ## npm dependencies
 
 The three applications depend on open-source npm packages (for example Express, Mongoose, React,
-Vite, Tailwind CSS and Chart.js). Each package is distributed under its own
+Vite, Tailwind CSS, Leaflet and Chart.js). Each package is distributed under its own
 license; see the `package.json` files and the packages' own license files after `npm install`.

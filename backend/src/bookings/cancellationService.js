@@ -33,9 +33,10 @@ export const calculateRefund = (booking, payment, now = new Date()) => {
     refundAmount,
     paidAmount,
     policy: paid ? tier.label : 'No payment was captured, so no refund applies',
-    // Demo payments move no money, so their refund is simulated as processed.
+    paymentMethod: payment?.paymentMethod || null,
+    // Demo and wallet payments settle without an external payment gateway.
     // Provider (Razorpay) refunds are not automated yet and stay PENDING for manual action.
-    refundStatus: refundAmount === 0 ? 'PROCESSED' : payment?.paymentMethod === 'DEMO_PAYMENT' ? 'PROCESSED' : 'PENDING',
+    refundStatus: refundAmount === 0 ? 'PROCESSED' : ['DEMO_PAYMENT', 'WALLET'].includes(payment?.paymentMethod) ? 'PROCESSED' : 'PENDING',
   };
 };
 
@@ -79,7 +80,10 @@ export const createCancellationService = (store, { now = () => new Date() } = {}
       refundAmount: details.refundAmount,
       refundStatus: details.refundStatus,
     });
-    if (details.refundAmount > 0 && details.refundStatus === 'PROCESSED') await store.markPaymentRefunded(booking._id);
+    if (details.refundAmount > 0 && details.refundStatus === 'PROCESSED') {
+      await store.markPaymentRefunded(booking._id);
+      if (details.paymentMethod === 'WALLET') await store.creditWallet?.(userId, details.refundAmount);
+    }
     return { replayed: false, booking: updated, cancellation, refund: details };
   };
 

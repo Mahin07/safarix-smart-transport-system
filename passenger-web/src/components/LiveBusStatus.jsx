@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import LiveLocationMap from "./LiveLocationMap.jsx";
 import apiClient from "../utils/apiClient.js";
 
 const POLL_MS = 15000;
@@ -47,11 +48,26 @@ export default function LiveBusStatus({ busId }) {
               <p className="text-ink-400">{status.from} → {status.to} · {status.departureTime}–{status.arrivalTime}</p>
               <span className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${freshness.style}`}>{freshness.label}</span>
               {loc ? (
-                <div className="rounded-2xl border border-paper-line p-4">
-                  <p className="font-mono text-xs text-ink">{loc.latitude.toFixed(5)}, {loc.longitude.toFixed(5)}{loc.speedKmh ? ` · ${Math.round(loc.speedKmh)} km/h` : ""}</p>
-                  <p className="mt-1 text-xs text-ink-400">Updated {new Date(loc.timestamp).toLocaleTimeString("en-IN")}</p>
-                  <a className="btn-primary mt-3 inline-flex rounded-xl px-4 py-2 text-xs font-bold" target="_blank" rel="noreferrer"
-                    href={`https://www.openstreetmap.org/?mlat=${loc.latitude}&mlon=${loc.longitude}#map=15/${loc.latitude}/${loc.longitude}`}>Open on map 🗺️</a>
+                <div className="space-y-3 rounded-2xl border border-paper-line p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-mono text-xs text-ink">
+                      {Number(loc.latitude).toFixed(5)}, {Number(loc.longitude).toFixed(5)}
+                      {loc.speedKmh ? ` · ${Math.round(loc.speedKmh)} km/h` : ""}
+                    </p>
+                    <p className="text-xs text-ink-400">Updated {new Date(loc.timestamp).toLocaleTimeString("en-IN")}</p>
+                  </div>
+                  <LiveLocationMap
+                    markers={[
+                      {
+                        id: busId,
+                        latitude: loc.latitude,
+                        longitude: loc.longitude,
+                        title: `${status.busName || "Bus"} (${status.busNumber})`,
+                        subtitle: `${status.from} → ${status.to}${loc.speedKmh ? ` · ${Math.round(loc.speedKmh)} km/h` : ""}`,
+                        badge: status.busNumber || "BUS",
+                      },
+                    ]}
+                  />
                 </div>
               ) : <p className="text-ink-400">The conductor has not shared a location yet.</p>}
               <p className="text-xs text-ink-400">Refreshes every 15 seconds.</p>

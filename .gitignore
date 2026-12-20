@@ -102,3 +102,19 @@ Thumbs.db
 Desktop.ini
 **/.idea/
 **/.vscode/
+
+# AI assistant and coding-tool files (never published)
+.andromity/
+**/.andromity/
+**/.cursorrules
+**/.cursor/
+**/.claude/
+**/CLAUDE.md
+**/AGENTS.md
+**/GEMINI.md
+**/.gemini/
+**/.windsurfrules
+**/.clinerules
+**/.aider*
+**/.codex/
+**/.github/copilot-instructions.md

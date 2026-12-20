@@ -1,0 +1,98 @@
+# Checks every push to main and every pull request.
+# Render deploys the API only after these checks pass (render.yaml: autoDeployTrigger: checksPass).
+# No secrets are needed: tests use fake values and never connect to a database.
+# Known, accepted audit findings are listed in security/audit-allowlist.json.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Secret check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/check-secrets.mjs
+
+  backend:
+    name: Backend API
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      SKIP_DOTENV_CONFIG: "true"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      # All test suites except the two that need a real Atlas database
+      # (test:concurrency, test:db).
+      - run: npm run test:ci
+      - name: Dependency audit (fails on new critical issues)
+        run: node ../scripts/audit-gate.mjs
+
+  passenger:
+    name: Passenger + conductor site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: passenger-web
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: passenger-web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Production build
+        run: npm run build
+        env:
+          VITE_API_BASE_URL: https://safarix-api.example.invalid/api/v1
+      - name: Dependency audit (fails on new critical issues)
+        run: node ../scripts/audit-gate.mjs
+
+  admin:
+    name: Admin portal
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: admin-portal
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: admin-portal/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: Production build
+        run: npm run build
+        env:
+          VITE_API_BASE_URL: https://safarix-api.example.invalid/api/v1
+      - name: Dependency audit (fails on new critical issues)
+        run: node ../scripts/audit-gate.mjs

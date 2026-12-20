@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
-import { Schedule, Bus, Route, Driver, Conductor, Booking, BookingSeat, Seat } from '../models/index.js';
+import { Schedule, Bus, Route, Driver, Conductor, Booking, BookingSeat, Seat, TrackingSession } from '../models/index.js';
 import { sendInternalServerError } from '../middleware/httpSecurity.js';
+import { resolveScheduleUpdatePlan } from '../utils/scheduleReschedule.js';
 
 const toTitleCase = (str) => {
   if (!str) return '';
@@ -54,13 +55,24 @@ const adaptScheduleForSafarix = (schedule, currentAvailable = schedule.available
   };
 };
 
+const escapedRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const resolveStaffId = async (Model, id, name, label) => {
   if (id) {
     if (!mongoose.Types.ObjectId.isValid(id) || !(await Model.exists({ _id: id }))) throw Object.assign(new Error(`Selected ${label} was not found.`), { status: 400 });
     return id;
   }
-  if (!name || /^(driver|conductor) assigned$/i.test(String(name).trim())) return null;
-  const member = await Model.findOne({ fullName: String(name).trim() }).select('_id');
+  const clean = String(name ?? '').trim();
+  if (!clean || /^(driver|conductor) assigned$/i.test(clean)) return null;
+  const codePrefix = clean.includes('—') ? clean.split('—')[0].trim() : clean.includes('·') ? clean.split('·')[0].trim() : clean;
+  const nameSuffix = clean.includes('—') ? clean.split('—').slice(1).join('—').trim() : clean.includes('·') ? clean.split('·').slice(1).join('·').trim() : clean;
+  const member = await Model.findOne({
+    $or: [
+      { employeeId: codePrefix.toUpperCase() },
+      { fullName: new RegExp(`^${escapedRegex(nameSuffix)}$`, 'i') },
+      { fullName: new RegExp(`^${escapedRegex(clean)}$`, 'i') },
+    ],
+  }).select('_id');
   if (!member) throw Object.assign(new Error(`Selected ${label} was not found.`), { status: 400 });
   return member._id;
 };
@@ -181,8 +193,10 @@ export const createSchedule = async (req, res) => {
     });
 
     const populated = await Schedule.findById(schedule._id)
-      .populate('busId')
-      .populate('routeId');
+      .populate({ path: 'busId', populate: { path: 'busTypeId' } })
+      .populate('routeId')
+      .populate('driverId')
+      .populate('conductorId');
 
     return res.status(201).json({
       success: true,
@@ -207,6 +221,7 @@ export const updateSchedule = async (req, res) => {
     }
 
     const priorBusId = String(schedule.busId);
+    const priorRouteId = String(schedule.routeId);
 
     let busId = body.busId;
     let routeId = body.routeId;
@@ -224,34 +239,88 @@ export const updateSchedule = async (req, res) => {
       routeId = route._id;
     }
     if (busId && !mongoose.Types.ObjectId.isValid(busId) || routeId && !mongoose.Types.ObjectId.isValid(routeId)) return res.status(400).json({ success: false, message: 'Valid bus and route IDs are required.' });
-    if ((busId && String(busId) !== priorBusId || routeId && String(routeId) !== String(schedule.routeId)) && await Booking.exists({ scheduleId: schedule._id })) return res.status(409).json({ success: false, message: 'Bus or route assignment cannot change after bookings exist.' });
-    if (busId) schedule.busId = busId;
-    if (routeId) schedule.routeId = routeId;
+
+    const targetBusId = busId || schedule.busId;
+    const targetRouteId = routeId || schedule.routeId;
+    const travelDate = body.date || body.travelDate || schedule.travelDate;
+    const departureTime = body.departure || body.departureTime || schedule.departureTime;
+    const arrivalTime = body.arrival || body.arrivalTime || schedule.arrivalTime;
+    const rawFare = body.fare !== undefined || body.baseFare !== undefined ? body.fare ?? body.baseFare : schedule.baseFare;
+    const fare = parseFare(rawFare);
+
+    const assignmentChanged = String(targetBusId) !== priorBusId || String(targetRouteId) !== priorRouteId;
+    const timingChanged = travelDate !== schedule.travelDate
+      || departureTime !== schedule.departureTime
+      || arrivalTime !== schedule.arrivalTime;
+    const hasBookings = Boolean(await Booking.exists({ scheduleId: schedule._id }));
+    const plan = resolveScheduleUpdatePlan({
+      priorStatus: schedule.status,
+      requestedStatus: body.status ? String(body.status).trim().toUpperCase() : undefined,
+      hasBookings,
+      assignmentChanged,
+      timingChanged,
+    });
+    if (plan.mode === 'REJECT') {
+      return res.status(plan.status).json({ success: false, message: plan.message });
+    }
+
+    let nextDriverId = schedule.driverId;
+    let nextConductorId = schedule.conductorId;
     try {
       if (body.driver !== undefined || body.driverId !== undefined) {
-        schedule.driverId = await resolveStaffId(Driver, body.driverId, body.driver, 'driver');
+        nextDriverId = await resolveStaffId(Driver, body.driverId, body.driver, 'driver');
       }
       if (body.conductor !== undefined || body.conductorId !== undefined) {
-        schedule.conductorId = await resolveStaffId(Conductor, body.conductorId, body.conductor, 'conductor');
+        nextConductorId = await resolveStaffId(Conductor, body.conductorId, body.conductor, 'conductor');
       }
     } catch (error) {
       if (error.status === 400) return res.status(400).json({ success: false, message: error.message });
       throw error;
     }
 
-    const travelDate = body.date || body.travelDate || schedule.travelDate;
-    const departureTime = body.departure || body.departureTime || schedule.departureTime;
-    const arrivalTime = body.arrival || body.arrivalTime || schedule.arrivalTime;
-    const rawFare = body.fare !== undefined || body.baseFare !== undefined ? body.fare ?? body.baseFare : schedule.baseFare;
-    const fare = parseFare(rawFare);
     if (!validDate(travelDate) || travelDate < new Date().toISOString().slice(0, 10)) return res.status(400).json({ success: false, message: 'Travel date must be a valid date today or later.' });
     if (!validTime(departureTime) || !validTime(arrivalTime) || departureTime === arrivalTime) return res.status(400).json({ success: false, message: 'Departure and arrival times must be valid and different.' });
     if (!departureIsFuture(travelDate, departureTime)) return res.status(400).json({ success: false, message: 'Departure must be in the future in local India time.' });
     if (!validFare(fare)) return res.status(400).json({ success: false, message: 'A positive base fare is required.' });
-    const [busRecord, routeRecord] = await Promise.all([Bus.findById(schedule.busId).populate('busTypeId'), Route.findById(schedule.routeId)]);
+    const [busRecord, routeRecord] = await Promise.all([Bus.findById(targetBusId).populate('busTypeId'), Route.findById(targetRouteId)]);
     if (!busRecord || !routeRecord) return res.status(400).json({ success: false, message: 'Selected bus and route must exist.' });
+    if (plan.mode === 'RESCHEDULE_NEW' && (busRecord.status !== 'ACTIVE' || routeRecord.status !== 'ACTIVE')) {
+      return res.status(409).json({ success: false, message: 'Select an active bus and route.' });
+    }
     const layoutCount = await Seat.countDocuments({ busTypeId: busRecord.busTypeId._id });
     if (layoutCount !== Number(busRecord.busTypeId.totalSeats)) return res.status(409).json({ success: false, message: 'The selected bus type has no complete configured seat layout.' });
+
+    if (plan.mode === 'RESCHEDULE_NEW') {
+      const rescheduled = await Schedule.create({
+        busId: targetBusId,
+        routeId: targetRouteId,
+        driverId: nextDriverId,
+        conductorId: nextConductorId,
+        travelDate,
+        departureTime,
+        arrivalTime,
+        baseFare: fare,
+        totalSeats: layoutCount,
+        availableSeats: layoutCount,
+        status: plan.nextStatus,
+      });
+      const populated = await Schedule.findById(rescheduled._id)
+        .populate({ path: 'busId', populate: { path: 'busTypeId' } })
+        .populate('routeId')
+        .populate('driverId')
+        .populate('conductorId');
+      return res.status(200).json({
+        success: true,
+        rescheduled: true,
+        previousScheduleId: String(schedule._id),
+        data: adaptScheduleForSafarix(populated, layoutCount),
+      });
+    }
+
+    schedule.busId = targetBusId;
+    schedule.routeId = targetRouteId;
+    schedule.driverId = nextDriverId;
+    schedule.conductorId = nextConductorId;
     schedule.travelDate = travelDate;
     schedule.departureTime = departureTime;
     schedule.arrivalTime = arrivalTime;
@@ -259,18 +328,21 @@ export const updateSchedule = async (req, res) => {
     schedule.totalSeats = layoutCount;
     const activeReservations = await BookingSeat.countDocuments({ scheduleId: schedule._id, $or: [{ status: 'BOOKED' }, { status: 'HELD', $or: [{ holdExpiresAt: null }, { holdExpiresAt: { $gt: new Date() } }] }] });
     schedule.availableSeats = Math.max(0, layoutCount - activeReservations);
-    if (body.status) {
-      const s = body.status.toUpperCase();
-      schedule.status = ['SCHEDULED', 'RUNNING', 'COMPLETED', 'DELAYED', 'CANCELLED'].includes(s)
-        ? s
-        : schedule.status;
-    }
+    schedule.status = plan.nextStatus;
 
     await schedule.save();
+    if (schedule.status !== 'RUNNING') {
+      await TrackingSession.updateMany(
+        { scheduleId: schedule._id, status: 'ACTIVE' },
+        { $set: { status: 'COMPLETED', endTime: new Date() } },
+      );
+    }
 
     const updated = await Schedule.findById(schedule._id)
-      .populate('busId')
-      .populate('routeId');
+      .populate({ path: 'busId', populate: { path: 'busTypeId' } })
+      .populate('routeId')
+      .populate('driverId')
+      .populate('conductorId');
 
     return res.status(200).json({
       success: true,
@@ -295,6 +367,10 @@ export const deleteSchedule = async (req, res) => {
         message: 'Schedule not found.',
       });
     }
+    await TrackingSession.updateMany(
+      { scheduleId: deleted._id, status: 'ACTIVE' },
+      { $set: { status: 'COMPLETED', endTime: new Date() } },
+    );
 
     return res.status(200).json({
       success: true,

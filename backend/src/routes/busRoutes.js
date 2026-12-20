@@ -1,6 +1,7 @@
 import express from 'express';
 import {
   listBuses,
+  listBusTypes,
   getBusById,
   getBusSeatLayout,
   replaceBusSeatLayout,
@@ -14,6 +15,7 @@ const router = express.Router();
 
 // Public / Passenger Bus list & details
 router.get('/', listBuses);
+router.get('/types', listBusTypes);
 router.get('/:id', getBusById);
 router.get('/:id/seats', verifyToken, requireRole('ADMIN'), getBusSeatLayout);
 

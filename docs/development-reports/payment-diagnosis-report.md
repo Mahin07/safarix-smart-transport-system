@@ -288,7 +288,7 @@ The scratch HTTP journey used a synthetic Passenger and Admin. Search, schedule 
 
 Automated regression suites passed **102/102 checks**: Backend 89 (demo service 8, fresh-scratch Mongo integration 1, DB config 8, booking pricing 7, Phase 9 payment lifecycle 32, local-demo booking 12, registration password 5, login security 9, HTTP security 7); Passenger 10 (pricing 5, tracking API 5); Admin 3 (API contract 3). Passenger and Admin production builds passed. JavaScript syntax and `git diff --check` passed. The Mongo integration's first attempt failed because its one-minute hold elapsed during setup; its fixture was lengthened to 15 minutes and the rerun passed with run-owned cleanup. No Razorpay endpoint was called and no money moved.
 
-Browser/UI verification is incomplete: the available computer-use provider inventory had no browser and the in-app browser was unavailable. The Passenger and Admin pages were verified only by HTTP status; their API journey and rendered label implementation were verified through direct local HTTP/data checks and production builds, not visual browser interaction.
+Browser/UI verification is incomplete: no browser was available for automated checks. The Passenger and Admin pages were verified only by HTTP status; their API journey and rendered label implementation were verified through direct local HTTP/data checks and production builds, not visual browser interaction.
 
 ### Safety incident and review readiness
 

@@ -3,8 +3,10 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { SelectField, TextField } from "../components/FormControls.jsx";
 import LocalStatusBadge from "../components/local/LocalStatusBadge.jsx";
 import LocalTicketCard from "../components/local/LocalTicketCard.jsx";
+import ConductorLocationCard from "../components/ConductorLocationCard.jsx";
+import ConductorChangePasswordCard from "../components/ConductorChangePasswordCard.jsx";
 import { getCurrentLocalConductor, logoutLocalConductor } from "../utils/localConductorAuth.js";
-import { createLocalTicket, getAssignedTrips, getLocalTickets, updateAssignedTripLocation, updateAssignedTripStatus } from "../utils/conductorApi.js";
+import { createLocalTicket, getAssignedTrips, getLocalTickets, updateAssignedTripStatus } from "../utils/conductorApi.js";
 import { formatTicketTime } from "../utils/localTicketUtils.js";
 
 const labelClass = "text-xs font-medium uppercase tracking-[0.1em] text-ink-400";
@@ -34,9 +36,6 @@ export default function LocalConductorDashboard() {
   const [endReason, setEndReason] = useState("");
   const [endOther, setEndOther] = useState("");
   const [endError, setEndError] = useState("");
-  const [locationSaving, setLocationSaving] = useState(false);
-  const [locationMessage, setLocationMessage] = useState("");
-  const [locationError, setLocationError] = useState("");
 
   useEffect(() => {
     if (!conductor) return undefined;
@@ -88,38 +87,6 @@ export default function LocalConductorDashboard() {
     }
   };
 
-  const handleShareLocation = async () => {
-    if (!trip || !running || locationSaving) return;
-    setLocationError("");
-    setLocationMessage("");
-    if (!navigator.geolocation) {
-      setLocationError("This browser does not provide device location.");
-      return;
-    }
-    setLocationSaving(true);
-    try {
-      const position = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {
-        enableHighAccuracy: false,
-        maximumAge: 15000,
-        timeout: 15000,
-      }));
-      const response = await updateAssignedTripLocation(trip.scheduleId, {
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-      });
-      setLocationMessage(`Location shared at ${new Date(response.data.timestamp).toLocaleTimeString()}.`);
-    } catch (err) {
-      const message = err?.code === 1
-        ? "Location permission was denied. Allow it in your browser settings and try again."
-        : err?.code === 2 || err?.code === 3
-          ? "The device could not determine a location. Try again when location is available."
-          : err.message || "Unable to share this trip location.";
-      setLocationError(message);
-    } finally {
-      setLocationSaving(false);
-    }
-  };
-
   const handleFormChange = (event) => {
     const { name, value } = event.target;
     setForm((previous) => ({ ...previous, [name]: value, ...(name === "from" ? { to: "" } : {}) }));
@@ -154,7 +121,20 @@ export default function LocalConductorDashboard() {
 
   if (loading) return <section role="status" className="container-page pt-20 pb-10 sm:pt-24 sm:pb-12 text-sm text-ink-400">Loading assigned trip…</section>;
   if (!trip || !bus || !route) {
-    return <section className="pt-20 pb-10 sm:pt-24 sm:pb-12"><div className="container-page flex max-w-xl flex-col gap-4"><h1 className="text-3xl font-bold text-ink">No trip assigned</h1><p role={error ? "alert" : "status"} className={error ? "text-sm text-status-error" : "text-ink-400"}>{error || "No local schedule is assigned to this conductor for today."}</p><button type="button" onClick={handleLogout} className="btn-outline w-fit">Local Conductor Logout</button></div></section>;
+    return (
+      <section className="pt-20 pb-10 sm:pt-24 sm:pb-12">
+        <div className="container-page flex max-w-3xl flex-col gap-6">
+          <div className="flex flex-col gap-4">
+            <h1 className="text-3xl font-bold text-ink">No trip assigned</h1>
+            <p role={error ? "alert" : "status"} className={error ? "text-sm text-status-error" : "text-ink-400"}>
+              {error || "No local schedule is assigned to this conductor for today."}
+            </p>
+            <button type="button" onClick={handleLogout} className="btn-outline w-fit">Local Conductor Logout</button>
+          </div>
+          <ConductorChangePasswordCard />
+        </div>
+      </section>
+    );
   }
 
   return (
@@ -286,30 +266,12 @@ export default function LocalConductorDashboard() {
             )}
           </div>
 
-          <div className="card flex flex-col justify-between gap-5 p-6 sm:p-8">
-            <div className="flex flex-col gap-2 rule-b pb-4">
-              <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-ink-400">Location sharing 📡</h2>
-              <p className="text-xs text-ink-400">
-                Share this device’s GPS location for the assigned active trip so passengers can track the bus live.
-              </p>
-            </div>
-            {running ? (
-              <div className="flex flex-col gap-3">
-                <button
-                  type="button"
-                  onClick={() => void handleShareLocation()}
-                  disabled={locationSaving}
-                  className="btn-primary w-fit disabled:opacity-40"
-                >
-                  {locationSaving ? "Getting location…" : "📡 Share Current Location"}
-                </button>
-                {locationMessage && <p role="status" className="text-xs font-medium text-status-success">{locationMessage}</p>}
-                {locationError && <p role="alert" className="text-xs font-medium text-status-error">{locationError}</p>}
-              </div>
-            ) : (
-              <p className="text-xs text-ink-400">Start the assigned trip to enable location sharing.</p>
-            )}
-          </div>
+          <ConductorLocationCard
+            scheduleId={trip.scheduleId}
+            busNumber={bus.busNumber}
+            running={running}
+            routeLabel={`${route.name} (${route.from} → ${route.to})`}
+          />
         </div>
 
         {/* Route & Stops */}
@@ -426,6 +388,8 @@ export default function LocalConductorDashboard() {
             </div>
           </div>
         </div>
+
+        <ConductorChangePasswordCard />
       </div>
     </section>
   );

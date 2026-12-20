@@ -35,6 +35,11 @@ const driverSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    assignedBusId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Bus',
+      default: null,
+    },
     status: {
       type: String,
       enum: ['ACTIVE', 'INACTIVE'],

@@ -9,6 +9,17 @@ import { sendInternalServerError } from '../middleware/httpSecurity.js';
 
 const normalizeEmail = (email) => (email ?? '').trim().toLowerCase();
 const normalizeMobile = (mobile) => (mobile ?? '').replace(/\D/g, '').slice(-10);
+const DEFAULT_WALLET_BALANCE = 5000;
+const serializeAuthUser = (user, profile, dobFallback = '') => ({
+  id: user._id,
+  fullName: profile?.fullName || '',
+  email: user.email,
+  mobile: user.mobile,
+  dob: profile?.dob ? new Date(profile.dob).toISOString().split('T')[0] : dobFallback,
+  gender: profile?.gender || '',
+  role: user.role,
+  walletBalance: Number(user.walletBalance ?? 0),
+});
 const dummyPasswordHash = bcrypt.hashSync(randomBytes(32).toString('base64'), 10);
 const INVALID_CREDENTIALS = { success: false, message: 'Invalid credentials.' };
 
@@ -62,6 +73,7 @@ export const register = async (req, res) => {
       passwordHash,
       role: 'USER',
       status: 'ACTIVE',
+      walletBalance: DEFAULT_WALLET_BALANCE,
     });
 
     const newProfile = await PassengerProfile.create({
@@ -80,15 +92,7 @@ export const register = async (req, res) => {
     return res.status(201).json({
       success: true,
       token,
-      user: {
-        id: newUser._id,
-        fullName: newProfile.fullName,
-        email: newUser.email,
-        mobile: newUser.mobile,
-        dob: dob || '',
-        gender: newProfile.gender || '',
-        role: newUser.role,
-      },
+      user: serializeAuthUser(newUser, newProfile, dob || ''),
     });
   } catch (error) {
     return sendInternalServerError(req, res, error, 'auth.register');
@@ -135,20 +139,10 @@ export const login = async (req, res) => {
 
     const profile = await PassengerProfile.findOne({ userId: user._id });
 
-    const dobString = profile?.dob ? new Date(profile.dob).toISOString().split('T')[0] : '';
-
     return res.status(200).json({
       success: true,
       token,
-      user: {
-        id: user._id,
-        fullName: profile?.fullName || '',
-        email: user.email,
-        mobile: user.mobile,
-        dob: dobString,
-        gender: profile?.gender || '',
-        role: user.role,
-      },
+      user: serializeAuthUser(user, profile),
     });
   } catch (error) {
     return sendInternalServerError(req, res, error, 'auth.login');
@@ -166,19 +160,10 @@ export const getMe = async (req, res) => {
     }
 
     const profile = await PassengerProfile.findOne({ userId: user._id });
-    const dobString = profile?.dob ? new Date(profile.dob).toISOString().split('T')[0] : '';
 
     return res.status(200).json({
       success: true,
-      user: {
-        id: user._id,
-        fullName: profile?.fullName || '',
-        email: user.email,
-        mobile: user.mobile,
-        dob: dobString,
-        gender: profile?.gender || '',
-        role: user.role,
-      },
+      user: serializeAuthUser(user, profile),
     });
   } catch (error) {
     return sendInternalServerError(req, res, error, 'auth.me');
@@ -229,19 +214,9 @@ export const updateProfile = async (req, res) => {
     if (gender !== undefined) profile.gender = gender;
     await profile.save();
 
-    const dobString = profile?.dob ? new Date(profile.dob).toISOString().split('T')[0] : '';
-
     return res.status(200).json({
       success: true,
-      user: {
-        id: user._id,
-        fullName: profile.fullName,
-        email: user.email,
-        mobile: user.mobile,
-        dob: dobString,
-        gender: profile.gender,
-        role: user.role,
-      },
+      user: serializeAuthUser(user, profile),
     });
   } catch (error) {
     return sendInternalServerError(req, res, error, 'auth.profile');

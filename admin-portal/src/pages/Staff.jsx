@@ -5,6 +5,7 @@ import {
   CCard,
   CCardBody,
   CCardHeader,
+  CFormSelect,
   CModal,
   CModalBody,
   CModalFooter,
@@ -27,38 +28,53 @@ const Staff = () => {
   const [tab, setTab] = useState('Drivers')
   const [query, setQuery] = useState('')
   const [serverSearch, setServerSearch] = useState('')
+  const [assignmentFilter, setAssignmentFilter] = useState('all')
   const [page, setPage] = useState(1)
   const [dialog, setDialog] = useState(null)
   const [newPassword, setNewPassword] = useState('')
   const [resetState, setResetState] = useState({ busy: false, error: '', done: false })
   const role = tab === 'Drivers' ? 'Driver' : 'Conductor'
-  const staffRows = (data.staff || []).filter((person) => person.role === role)
+  const staffRows = (data.staff || []).filter((person) => {
+    if (person.role !== role) return false
+    if (assignmentFilter === 'unassigned') return !person.bus
+    if (assignmentFilter === 'assigned') return Boolean(person.bus)
+    return true
+  })
   const config = {
     rows: staffRows,
     columns:
       role === 'Driver'
-        ? ['employeeId', 'name', 'phone', 'license', 'experience', 'status']
+        ? ['employeeId', 'name', 'phone', 'bus', 'license', 'experience', 'status']
         : ['employeeId', 'name', 'phone', 'bus', 'status'],
     labels:
       role === 'Driver'
-        ? ['Employee ID', 'Name', 'Phone', 'License', 'Experience (years)', 'Status']
+        ? ['Employee ID', 'Name', 'Phone', 'Assigned bus', 'License', 'Experience (years)', 'Status']
         : ['Employee ID', 'Name', 'Phone', 'Assigned bus', 'Status'],
   }
   const formKey = role === 'Driver' ? 'driver' : 'conductor'
   const activeFormKey = role === 'Conductor' && dialog?.mode === 'create' ? 'conductorCreate' : formKey
   useEffect(() => { const timer = window.setTimeout(() => setServerSearch(query), 250); return () => window.clearTimeout(timer) }, [query])
   useEffect(() => {
-    if (session && authReady) loadAdminEntity('staff', { page, limit: 100, search: serverSearch, type: role === 'Driver' ? 'DRIVER' : 'CONDUCTOR' }).catch(() => {})
-  }, [page, role, serverSearch, session, authReady])
+    if (session && authReady) {
+      loadAdminEntity('staff', {
+        page,
+        limit: 100,
+        search: serverSearch,
+        type: role === 'Driver' ? 'DRIVER' : 'CONDUCTOR',
+        ...(assignmentFilter !== 'all' ? { assigned: assignmentFilter } : {}),
+      }).catch(() => {})
+    }
+  }, [page, role, serverSearch, assignmentFilter, session, authReady])
   const pagination = recordPagination.staff || { total: staffRows.length, page, limit: 100 }
   const saveStaff = async (draft) => {
     const bus = (data.buses || []).find((item) => item.number === draft.bus || item.busNumber === draft.bus)
-    await save({ ...draft, role, ...(role === 'Conductor' ? { busId: bus ? bus.id || bus._id : null } : {}) }, dialog.record)
+    await save({ ...draft, role, busId: bus ? bus.id || bus._id : null }, dialog.record)
     setDialog(null)
     if (role === 'Conductor' && !dialog.record) {
       try { await loadAdminEntity('staff', { page, limit: 100, search: serverSearch, type: 'CONDUCTOR' }) }
       catch { /* The save already updated local rows; page status shows refresh failures. */ }
     }
+    loadAdminEntity('buses').catch(() => {})
   }
   const exportStaff = () =>
     exportSafarixReport({
@@ -101,7 +117,19 @@ const Staff = () => {
             ＋ Add {role}
           </CButton>
         </CCardHeader>
-        <div className="table-toolbar"><CFormInput className="search-input" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} placeholder={`Search ${tab.toLowerCase()}…`} /></div>
+        <div className="table-toolbar d-flex flex-wrap gap-2">
+          <CFormInput className="search-input" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} placeholder={`Search ${tab.toLowerCase()}…`} />
+          <CFormSelect
+            className="filter-select"
+            aria-label="Filter bus assignment"
+            value={assignmentFilter}
+            onChange={(event) => { setAssignmentFilter(event.target.value); setPage(1) }}
+          >
+            <option value="all">All {tab.toLowerCase()}</option>
+            <option value="assigned">Assigned to bus</option>
+            <option value="unassigned">Unassigned</option>
+          </CFormSelect>
+        </div>
         <CCardBody className="p-0">
           <DataTable
             config={config}

@@ -38,6 +38,11 @@ const userSchema = new mongoose.Schema(
     lastLoginAt: {
       type: Date,
     },
+    walletBalance: {
+      type: Number,
+      default: 5000,
+      min: 0,
+    },
   },
   {
     timestamps: true,

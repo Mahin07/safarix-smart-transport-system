@@ -3,6 +3,8 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { getCurrentConductor, logoutConductor } from "../utils/conductorAuth.js";
 import { getAssignedTrips, updateAssignedTripStatus } from "../utils/conductorApi.js";
 import CrowdReportCard from "../components/CrowdReportCard.jsx";
+import ConductorLocationCard from "../components/ConductorLocationCard.jsx";
+import ConductorChangePasswordCard from "../components/ConductorChangePasswordCard.jsx";
 import { SEAT_FILTER } from "../utils/conductorSeatUtils.js";
 
 const STATUS = { SCHEDULED: "Not Started", DELAYED: "Not Started", RUNNING: "Trip Active", COMPLETED: "Completed" };
@@ -225,6 +227,12 @@ export default function ConductorDashboard() {
               </div>
             </div>
             {trip.status === "RUNNING" && <CrowdReportCard scheduleId={trip.scheduleId} totalSeats={totalSeats} />}
+            <ConductorLocationCard
+              scheduleId={trip.scheduleId}
+              busNumber={bus.busNumber}
+              running={trip.status === "RUNNING"}
+              routeLabel={routeLabel}
+            />
           </div>
 
           {/* Right Column: Route & Stops */}
@@ -252,11 +260,10 @@ export default function ConductorDashboard() {
             ) : (
               <p className="text-sm text-ink-400">No route stops are configured.</p>
             )}
-            <p className="mt-auto text-xs text-ink-400 rule-t pt-4">
-              Live location is unavailable because no GPS feed is connected.
-            </p>
           </div>
         </div>
+
+        <ConductorChangePasswordCard />
       </div>
     </section>
   );

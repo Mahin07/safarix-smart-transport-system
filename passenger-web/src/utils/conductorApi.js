@@ -37,3 +37,7 @@ export async function createLocalTicket(ticket) {
 export async function reportTripCrowd(scheduleId, passengerCount) {
   return apiClient.post(`/conductor/trips/${encodeURIComponent(scheduleId)}/crowd`, { passengerCount: Number(passengerCount) });
 }
+
+export async function changeConductorPassword({ currentPassword, newPassword }) {
+  return apiClient.post("/conductor/change-password", { currentPassword, newPassword });
+}

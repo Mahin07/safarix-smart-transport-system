@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
 import { randomUUID } from 'node:crypto';
 import {
   BookingSeat,
@@ -12,6 +13,8 @@ import {
 } from '../models/index.js';
 import { isManifestEligibleSeat } from '../utils/bookingVisibility.js';
 import { sendInternalServerError } from '../middleware/httpSecurity.js';
+import { isValidRegistrationPassword } from '../utils/registrationPasswordPolicy.js';
+import { hasConductorUserRole } from '../utils/roleGuards.js';
 
 const localDateISO = () => {
   const now = new Date();
@@ -44,8 +47,10 @@ const tripPayload = async (schedule, conductor) => {
   const stops = schedule.routeId
     ? await RouteStop.find({ routeId: schedule.routeId._id }).sort({ stopOrder: 1 }).lean()
     : [];
-  const session = await TrackingSession.findOne({ scheduleId: schedule._id, conductorId: conductor._id })
-    .sort({ createdAt: -1 }).lean();
+  const session = ['RUNNING', 'COMPLETED'].includes(schedule.status)
+    ? await TrackingSession.findOne({ scheduleId: schedule._id })
+      .sort({ createdAt: -1 }).lean()
+    : null;
   const busTypeId = schedule.busId?.busTypeId?._id || schedule.busId?.busTypeId;
   const layoutCount = busTypeId ? await Seat.countDocuments({ busTypeId }) : 0;
   const activeSeatCount = await BookingSeat.countDocuments({ scheduleId: schedule._id, $or: [{ status: 'BOOKED' }, { status: 'HELD', $or: [{ holdExpiresAt: null }, { holdExpiresAt: { $gt: new Date() } }] }] });
@@ -132,8 +137,21 @@ export const updateAssignedTripStatus = async (req, res) => {
       if (!['SCHEDULED', 'DELAYED'].includes(schedule.status)) {
         return res.status(409).json({ success: false, message: 'Only a scheduled trip can be started.' });
       }
-      const active = await TrackingSession.findOne({ busId: schedule.busId._id, status: 'ACTIVE' });
-      if (active) return res.status(409).json({ success: false, message: 'This bus already has an active tracking session.' });
+      const activeSessions = await TrackingSession.find({ busId: schedule.busId._id, status: 'ACTIVE' }).lean();
+      if (activeSessions.length) {
+        const runningSchedules = await Schedule.find({
+          _id: { $in: activeSessions.map((row) => row.scheduleId) },
+          status: 'RUNNING',
+        }).select('_id').lean();
+        const runningSet = new Set(runningSchedules.map((row) => String(row._id)));
+        const staleIds = activeSessions.filter((row) => !runningSet.has(String(row.scheduleId))).map((row) => row._id);
+        if (staleIds.length) {
+          await TrackingSession.updateMany({ _id: { $in: staleIds }, status: 'ACTIVE' }, { $set: { status: 'COMPLETED', endTime: new Date() } });
+        }
+        if (activeSessions.some((row) => runningSet.has(String(row.scheduleId)))) {
+          return res.status(409).json({ success: false, message: 'This bus already has an active tracking session.' });
+        }
+      }
       const started = await Schedule.findOneAndUpdate(
         { _id: schedule._id, ...assignmentFilter(conductor), status: { $in: ['SCHEDULED', 'DELAYED'] } },
         { $set: { status: 'RUNNING' } },
@@ -157,7 +175,7 @@ export const updateAssignedTripStatus = async (req, res) => {
     ).populate({ path: 'busId', populate: { path: 'busTypeId' } }).populate('routeId');
     if (!completed) return res.status(409).json({ success: false, message: 'Trip status changed; reload and try again.' });
     await TrackingSession.findOneAndUpdate(
-      { scheduleId: completed._id, conductorId: conductor._id, status: 'ACTIVE' },
+      { scheduleId: completed._id, status: 'ACTIVE' },
       { $set: { status: earlyEndReason ? 'TERMINATED_EARLY' : 'COMPLETED', endTime: new Date(), earlyEndReason: earlyEndReason ? earlyEndReason.trim() : null } },
       { sort: { createdAt: -1 } }
     );
@@ -306,5 +324,38 @@ export const issueLocalTicket = async (req, res) => {
     } });
   } catch (error) {
     return sendInternalServerError(req, res, error, 'conductor.local-tickets.create');
+  }
+};
+
+export const changeConductorPassword = async (req, res) => {
+  try {
+    const conductor = await getAuthenticatedConductor(req);
+    if (!conductor) return res.status(403).json({ success: false, message: 'Active conductor session required.' });
+    const { currentPassword, newPassword } = req.body || {};
+    if (typeof currentPassword !== 'string' || !currentPassword) {
+      return res.status(400).json({ success: false, field: 'currentPassword', message: 'Current password is required.' });
+    }
+    if (!isValidRegistrationPassword(newPassword)) {
+      return res.status(400).json({ success: false, field: 'newPassword', message: 'New password must be at least 8 characters long.' });
+    }
+    const user = await User.findById(conductor.userId);
+    if (!user || user.status !== 'ACTIVE' || !hasConductorUserRole(user)) {
+      return res.status(403).json({ success: false, message: 'Active conductor account not found.' });
+    }
+    const matches = await bcrypt.compare(currentPassword, user.passwordHash);
+    if (!matches) {
+      return res.status(401).json({ success: false, field: 'currentPassword', message: 'Current password is incorrect.' });
+    }
+    if (newPassword === currentPassword) {
+      return res.status(400).json({ success: false, field: 'newPassword', message: 'Choose a new password different from your current password.' });
+    }
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { passwordHash, passwordResetTokenHash: null, passwordResetExpiresAt: null } },
+    );
+    return res.status(200).json({ success: true, message: 'Password updated successfully.' });
+  } catch (error) {
+    return sendInternalServerError(req, res, error, 'conductor.change-password');
   }
 };

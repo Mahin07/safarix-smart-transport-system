@@ -3,7 +3,7 @@ import { useParams, useLocation, useNavigate, Navigate } from "react-router-dom"
 import { Arrow, DotsVertical, Wallet, Check } from "../components/icons.jsx";
 import BookingProgress from "../components/BookingProgress.jsx";
 import { isPassengerValid } from "../utils/passengerUtils.js";
-import { getCurrentUser } from "../utils/authUtils.js";
+import { getCurrentUser, restoreCurrentUser } from "../utils/authUtils.js";
 import apiClient from "../utils/apiClient.js";
 import { loadRazorpayCheckout } from "../utils/razorpayCheckout.js";
 import { readPaymentOrderAmount, readServerBookingPrice } from "../utils/fareUtils.js";
@@ -23,11 +23,22 @@ export default function Payment() {
   });
   const [paymentOption, setPaymentOption] = useState("UPI");
   const [selectedMethod, setSelectedMethod] = useState("wallet"); // wallet | upi | card | netbanking
+  const [walletBalance, setWalletBalance] = useState(() => Number(getCurrentUser()?.walletBalance ?? 0));
   const [retryBooking, setRetryBooking] = useState(null);
   const [authoritativeAmount, setAuthoritativeAmount] = useState(() =>
     readServerBookingPrice(location.state?.priceQuote)
   );
   const localDemoRequestId = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    restoreCurrentUser().then((restored) => {
+      if (active && restored) setWalletBalance(Number(restored.walletBalance ?? 0));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -135,6 +146,26 @@ export default function Payment() {
       if (bookingAmount === null)
         throw new Error("The booking service did not return valid server pricing.");
       setAuthoritativeAmount(bookingAmount);
+      if (selectedMethod === "wallet") {
+        const response = await apiClient.post(`/payments/bookings/${booking.id}/wallet`, {
+          amount: bookingAmount,
+        });
+        const payment = response?.data;
+        if (typeof payment?.walletBalance === "number") {
+          setWalletBalance(payment.walletBalance);
+        }
+        await restoreCurrentUser().catch(() => null);
+        const refreshed = await apiClient.get(`/bookings/${booking.id}`);
+        if (payment?.status === "CONFIRMED" && refreshed?.data?.ticketReference) {
+          navigate(`/bus/${id}/confirmation`, {
+            replace: true,
+            state: { booking: refreshed.data },
+          });
+        } else {
+          throw new Error("Wallet payment could not be confirmed. Retry while the seat hold is active.");
+        }
+        return;
+      }
       if (bookingConfig.demoPaymentEnabled) {
         const response = await apiClient.post(`/payments/bookings/${booking.id}/demo`, {
           amount: bookingAmount,
@@ -322,7 +353,9 @@ export default function Payment() {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-ink">Safarix Wallet 👛</h3>
-                  <p className="text-xs text-ink-400 font-medium">Balance ₹ 250/-</p>
+                  <p className="text-xs text-ink-400 font-medium">
+                    Balance ₹ {walletBalance.toLocaleString("en-IN")}/-
+                  </p>
                 </div>
               </div>
 
@@ -339,15 +372,25 @@ export default function Payment() {
 
             {/* When Wallet selected: Pay Now button inside the card matching reference! */}
             {selectedMethod === "wallet" && (
-              <div className="mt-5 pt-4 border-t border-paper-line/80">
+              <div className="mt-5 pt-4 border-t border-paper-line/80 space-y-2.5">
+                {authoritativeAmount !== null && walletBalance < authoritativeAmount && (
+                  <p className="text-xs font-semibold text-status-error">
+                    Insufficient wallet balance (need ₹ {authoritativeAmount.toLocaleString("en-IN")}).
+                  </p>
+                )}
                 <button
                   type="button"
-                  disabled={isProcessing || !paymentConfig.loaded || !bookingConfig.loaded}
+                  disabled={
+                    isProcessing ||
+                    !paymentConfig.loaded ||
+                    !bookingConfig.loaded ||
+                    (authoritativeAmount !== null && walletBalance < authoritativeAmount)
+                  }
                   onClick={holdSeats}
                   className="btn-primary w-full py-3.5 rounded-xl font-bold text-sm shadow-md"
                 >
                   {isProcessing
-                    ? (demoPaymentEnabled ? "Confirming demo payment…" : localDemoEnabled ? "Saving demo booking…" : "Processing…")
+                    ? (demoPaymentEnabled ? "Confirming demo payment…" : localDemoEnabled ? "Saving demo booking…" : "Paying with wallet…")
                     : "Pay now 💳"}
                 </button>
               </div>

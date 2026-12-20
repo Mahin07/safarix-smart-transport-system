@@ -1,4 +1,4 @@
-import { Booking, BookingSeat, Bus, Payment, PaymentAttempt, PaymentWebhookEvent, Schedule, Ticket } from '../models/index.js';
+import { Booking, BookingSeat, Bus, PassengerProfile, Payment, PaymentAttempt, PaymentWebhookEvent, Schedule, Ticket, User } from '../models/index.js';
 
 export const createTicketForBooking = async (booking, { BusModel = Bus, TicketModel = Ticket } = {}) => {
   const bus = await BusModel.findById(booking.busId).select('busCategory').lean();
@@ -137,4 +137,35 @@ export const mongoosePaymentStore = {
   ).lean(),
   getAttemptForBookingOwner: (bookingId, userId) => PaymentAttempt.findOne({ bookingId, userId }).lean(),
   getTicketForBooking: (bookingId) => Ticket.findOne({ bookingId }).select('ticketNumber status issuedAt').lean(),
+  getWalletBalance: async (userId) => {
+    const user = await User.findById(userId).select('walletBalance').lean();
+    return Number(user?.walletBalance ?? 0);
+  },
+  debitWallet: (userId, amount) => User.findOneAndUpdate(
+    { _id: userId, walletBalance: { $gte: amount } },
+    { $inc: { walletBalance: -amount } },
+    { new: true },
+  ).select('walletBalance').lean(),
+  creditWallet: (userId, amount) => User.updateOne(
+    { _id: userId },
+    { $inc: { walletBalance: amount } },
+  ),
+  saveWalletPayment: async (data) => {
+    try {
+      return await Payment.findOneAndUpdate(
+        { transactionId: data.transactionId },
+        { $setOnInsert: data },
+        { new: true, upsert: true, runValidators: true },
+      ).lean();
+    } catch (error) {
+      if (error?.code !== 11000) throw error;
+      const existing = await Payment.findOne({ transactionId: data.transactionId }).lean();
+      if (!existing || String(existing.bookingId) !== String(data.bookingId) || existing.paymentMethod !== 'WALLET') throw error;
+      return existing;
+    }
+  },
+  recordSpend: (userId, amount) => PassengerProfile.updateOne(
+    { userId },
+    { $inc: { bookingCount: 1, totalSpent: amount } },
+  ),
 };

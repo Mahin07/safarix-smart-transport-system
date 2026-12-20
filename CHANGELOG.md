@@ -5,6 +5,32 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-20
+
+Brings the repository up to date with the latest version of the project and adds a free-tier
+deployment setup. Folder names stay `backend/`, `passenger-web/` and `admin-portal/`.
+
+### Added
+- Wallet payments: new accounts get an in-app wallet balance that can pay for bookings, with the fare re-checked on the server.
+- Live bus map (Leaflet + OpenStreetMap) on the passenger tracking page and the admin Live Tracking page.
+- Automatic GPS location sharing for conductors while a trip is running, and a conductor change-password card.
+- Admin staff picker for assigning drivers and conductors, and safe rescheduling of completed or cancelled trips as new trips.
+- `npm run db:indexes` / `db:indexes:apply`: creates only the missing database indexes on Atlas; never drops anything.
+- `TRUST_PROXY_HOPS` setting so login limits count each visitor separately behind hosting proxies.
+- Production builds of both sites stop if `VITE_API_BASE_URL` is missing or not `https://`.
+- Deployment configuration: `render.yaml` (Render free plan), `vercel.json` for both sites, `.nvmrc` and `engines` (Node.js 22).
+- GitHub Actions CI: backend test suites, site tests and production builds, a committed-secrets check and a dependency audit gate.
+
+### Changed
+- The backend now connects to MongoDB Atlas only (`ATLAS_MONGODB_URI`); the local MongoDB mode and its variables (`USE_LOCAL_DB`, `MONGODB_URI`, …) are refused at startup.
+- `.env.example` files updated for Atlas, Razorpay test mode and production builds; `.gitignore` also blocks AI assistant and coding-tool files.
+- Non-breaking security updates: body-parser, mongoose 8.24.15, qs, semver and ws (backend); react-router 7.18.8 (admin portal).
+- README, per-application READMEs, project structure guide and release checklist updated for the new setup.
+
+### Removed
+- `npm run db:sync-indexes` and `admin:bootstrap:local` (local-database only); use `db:indexes` and `admin:bootstrap`.
+- Older integration and phase-validation scripts that targeted the local database.
+
 ## [1.0.0] - 2026-12-18
 
 First public repository release of SAFARIX.

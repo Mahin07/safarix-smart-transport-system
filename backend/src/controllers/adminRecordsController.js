@@ -53,29 +53,74 @@ export const updateAdminUserStatus = async (req, res) => {
 };
 
 export const listAdminDrivers = async (req, res) => {
-  try { return res.json(await paged(Driver, queryText(req.query) ? { $or: ['employeeId', 'fullName', 'phone', 'licenseNumber'].map((key) => ({ [key]: { $regex: escaped(queryText(req.query)), $options: 'i' } })) } : {}, req)); }
+  try {
+    const search = queryText(req.query);
+    const clauses = [];
+    if (search) {
+      clauses.push({ $or: ['employeeId', 'fullName', 'phone', 'licenseNumber'].map((key) => ({ [key]: { $regex: escaped(search), $options: 'i' } })) });
+    }
+    const assigned = String(req.query.assigned || '').trim().toLowerCase();
+    if (req.query.unassigned === 'true' || assigned === 'unassigned') {
+      clauses.push({ assignedBusId: null });
+    } else if (assigned === 'assigned') {
+      clauses.push({ assignedBusId: { $ne: null } });
+    }
+    const filter = clauses.length > 1 ? { $and: clauses } : clauses[0] || {};
+    return res.json(await paged(Driver, filter, req, ['assignedBusId']));
+  }
   catch (error) { return sendInternalServerError(req, res, error, 'admin.drivers.list'); }
 };
 export const saveAdminDriver = async (req, res) => {
-  const allowed = ['employeeId', 'fullName', 'phone', 'licenseNumber', 'licenseExpiry', 'experienceYears', 'status'];
-  const values = Object.fromEntries(allowed.filter((key) => req.body[key] !== undefined).map((key) => [key, req.body[key]]));
-  if (values.experienceYears !== undefined && (!Number.isFinite(Number(values.experienceYears)) || Number(values.experienceYears) < 0)) return fail(res, 400, 'Experience must be a non-negative number.');
-  if (values.status && !['ACTIVE', 'INACTIVE'].includes(values.status)) return fail(res, 400, 'Invalid driver status.');
-  if (!req.params.id && (!values.employeeId || !values.fullName || !values.phone || !values.licenseNumber)) return fail(res, 400, 'Employee ID, name, phone and license number are required.');
   try {
+    const body = req.body || {};
+    const allowed = ['employeeId', 'fullName', 'phone', 'licenseNumber', 'licenseExpiry', 'experienceYears', 'assignedBusId', 'status'];
+    const values = Object.fromEntries(allowed.filter((key) => body[key] !== undefined).map((key) => [key, body[key]]));
+    if (values.experienceYears !== undefined && (!Number.isFinite(Number(values.experienceYears)) || Number(values.experienceYears) < 0)) return fail(res, 400, 'Experience must be a non-negative number.');
+    if (values.status && !['ACTIVE', 'INACTIVE'].includes(values.status)) return fail(res, 400, 'Invalid driver status.');
+    if (Object.hasOwn(values, 'assignedBusId')) {
+      if (!values.assignedBusId) {
+        values.assignedBusId = null;
+      } else {
+        if (!objectId(values.assignedBusId)) return fail(res, 400, 'Invalid assigned bus ID.');
+        if (!(await Bus.exists({ _id: values.assignedBusId }))) return fail(res, 400, 'Assigned bus does not exist.');
+      }
+    }
+    if (!req.params.id && (!values.employeeId || !values.fullName || !values.phone || !values.licenseNumber)) return fail(res, 400, 'Employee ID, name, phone and license number are required.');
     const row = req.params.id
-      ? (objectId(req.params.id) && await Driver.findByIdAndUpdate(req.params.id, { $set: values }, { new: true, runValidators: true }).lean())
-      : await Driver.create(values);
+      ? (objectId(req.params.id) && await Driver.findByIdAndUpdate(req.params.id, { $set: values }, { new: true, runValidators: true }).populate('assignedBusId').lean())
+      : await Driver.create(values).then((created) => Driver.findById(created._id).populate('assignedBusId').lean());
     if (!row) return fail(res, 404, 'Driver not found.');
+    if (Object.hasOwn(values, 'assignedBusId')) {
+      if (values.assignedBusId) {
+        await Bus.updateMany({ assignedDriverId: row._id, _id: { $ne: values.assignedBusId } }, { $set: { assignedDriverId: null } });
+        await Bus.updateOne({ _id: values.assignedBusId }, { $set: { assignedDriverId: row._id } });
+      } else {
+        await Bus.updateMany({ assignedDriverId: row._id }, { $set: { assignedDriverId: null } });
+      }
+    }
     return res.status(req.params.id ? 200 : 201).json({ success: true, data: row });
   } catch (error) {
-    if (error.name === 'ValidationError') return fail(res, 400, 'Driver details are invalid.');
+    if (error.name === 'ValidationError' || error.name === 'CastError') return fail(res, 400, 'Driver details are invalid.');
     if (error.code === 11000) return fail(res, 400, 'Employee ID or license number already exists.');
     return sendInternalServerError(req, res, error, 'admin.drivers.save');
   }
 };
 export const listAdminConductors = async (req, res) => {
-  try { return res.json(await paged(Conductor, queryText(req.query) ? { $or: ['employeeId', 'fullName', 'phone', 'conductorType'].map((key) => ({ [key]: { $regex: escaped(queryText(req.query)), $options: 'i' } })) } : {}, req, ['assignedBusId'])); }
+  try {
+    const search = queryText(req.query);
+    const clauses = [];
+    if (search) {
+      clauses.push({ $or: ['employeeId', 'fullName', 'phone', 'conductorType'].map((key) => ({ [key]: { $regex: escaped(search), $options: 'i' } })) });
+    }
+    const assigned = String(req.query.assigned || '').trim().toLowerCase();
+    if (req.query.unassigned === 'true' || assigned === 'unassigned') {
+      clauses.push({ assignedBusId: null });
+    } else if (assigned === 'assigned') {
+      clauses.push({ assignedBusId: { $ne: null } });
+    }
+    const filter = clauses.length > 1 ? { $and: clauses } : clauses[0] || {};
+    return res.json(await paged(Conductor, filter, req, ['assignedBusId']));
+  }
   catch (error) { return sendInternalServerError(req, res, error, 'admin.conductors.list'); }
 };
 const normalizeConductorEmail = (value) => String(value || '').trim().toLowerCase();

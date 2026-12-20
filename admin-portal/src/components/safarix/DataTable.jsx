@@ -76,7 +76,9 @@ const DataTable = ({ config, query = '', onEdit, onStatus, onDelete, onResetPass
                     className="action-button me-1"
                     onClick={() => onEdit?.(row)}
                   >
-                    Edit
+                    {entity === 'schedules' && ['Completed', 'Cancelled'].includes(row.status)
+                      ? 'Reschedule'
+                      : 'Edit'}
                   </CButton>}
                   {onStatus && ['Active', 'Inactive'].includes(row.status) && (
                     <CButton

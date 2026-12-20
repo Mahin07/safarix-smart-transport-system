@@ -1,17 +1,46 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { CAlert, CButton } from '@coreui/react'
 import apiClient from '../utils/apiClient'
-import { getAdminAlerts, getAdminLiveBuses, listAdminRecords } from '../utils/adminApi'
+import { getAdminAlerts, getAdminBusTypes, getAdminLiveBuses, listAdminRecords } from '../utils/adminApi'
 
 const Context = createContext(null)
 const READ_ALERTS_KEY = 'safarix-read-alerts'
 const emptyProfile = { name: 'Administrator', email: '', phone: '', role: 'Administrator' }
+const defaultPreferences = {
+  language: 'English',
+  notifications: {
+    'Booking alerts': true,
+    'Payment alerts': true,
+    'Bus delay alerts': true,
+    'SOS alerts': true,
+    'Maintenance alerts': true,
+    'Group booking alerts': false,
+  },
+}
 const readReadAlertIds = () => {
   try {
     const stored = JSON.parse(localStorage.getItem(READ_ALERTS_KEY) || '[]')
     return Array.isArray(stored) ? stored : []
   } catch {
     return []
+  }
+}
+const readPreferences = () => {
+  try {
+    const stored = JSON.parse(localStorage.getItem('safarix-preferences') || 'null')
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return defaultPreferences
+    return {
+      ...defaultPreferences,
+      ...stored,
+      notifications: {
+        ...defaultPreferences.notifications,
+        ...(stored.notifications && typeof stored.notifications === 'object' && !Array.isArray(stored.notifications)
+          ? stored.notifications
+          : {}),
+      },
+    }
+  } catch {
+    return defaultPreferences
   }
 }
 const translations = {
@@ -119,9 +148,12 @@ const translations = {
 const initialState = {
   users: [],
   buses: [],
+  busTypes: [],
   routes: [],
   schedules: [],
   staff: [],
+  drivers: [],
+  conductors: [],
   bookings: [],
   payments: [],
   groups: [],
@@ -159,12 +191,7 @@ export const SafarixProvider = ({ children }) => {
   const [liveTracking, setLiveTracking] = useState([])
   const [liveTrackingStatus, setLiveTrackingStatus] = useState('loading')
   const [profile, setProfile] = useState(emptyProfile)
-  const [preferences, setPreferences] = useState(() =>
-    JSON.parse(
-      localStorage.getItem('safarix-preferences') ||
-        '{"language":"English","notifications":{"Booking alerts":true,"Payment alerts":true,"Bus delay alerts":true,"SOS alerts":true,"Maintenance alerts":true,"Group booking alerts":false}}',
-    ),
-  )
+  const [preferences, setPreferences] = useState(readPreferences)
   const [toast, setToast] = useState(null)
   useEffect(() => {
     // Older builds cached sample records in the browser; drop them so only database data is shown.
@@ -216,7 +243,23 @@ export const SafarixProvider = ({ children }) => {
     setRecordStatus((previous) => ({ ...previous, [entity]: 'loading' }))
     try {
       const result = await listAdminRecords(entity, options)
-      setData((previous) => ({ ...previous, [key]: result.rows }))
+      let extraUpdates = {}
+      if (entity === 'buses') {
+        const typesResponse = await getAdminBusTypes().catch(() => null)
+        if (Array.isArray(typesResponse?.data)) extraUpdates = { busTypes: typesResponse.data }
+      } else if (entity === 'staff' && !String(options.search || '').trim() && !options.assigned) {
+        if (options.type === 'DRIVER') {
+          extraUpdates = { drivers: result.rows }
+        } else if (options.type === 'CONDUCTOR') {
+          extraUpdates = { conductors: result.rows }
+        } else {
+          extraUpdates = {
+            drivers: result.rows.filter((person) => person.role === 'Driver'),
+            conductors: result.rows.filter((person) => person.role === 'Conductor'),
+          }
+        }
+      }
+      setData((previous) => ({ ...previous, [key]: result.rows, ...extraUpdates }))
       setRecordPagination((previous) => ({ ...previous, [entity]: result.pagination }))
       setRecordStatus((previous) => ({ ...previous, [entity]: 'loaded' }))
       return result.pagination

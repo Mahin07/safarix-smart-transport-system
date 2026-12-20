@@ -3,14 +3,18 @@ import { mongoosePaymentStore } from '../payments/mongoosePaymentStore.js';
 import { createRazorpayTestAdapter } from '../payments/razorpayScaffold.js';
 import { ensureRequestId, logInternalError, sendInternalServerError } from '../middleware/httpSecurity.js';
 import { createDemoPaymentService, DemoPaymentError, isDemoPaymentEnabled } from '../payments/demoPaymentService.js';
+import { createWalletPaymentService, WalletPaymentError } from '../payments/walletPaymentService.js';
 import mongoose from 'mongoose';
 
 const provider = createRazorpayTestAdapter();
 const lifecycle = createPaymentLifecycleService({ store: mongoosePaymentStore, provider });
 const demoPaymentService = createDemoPaymentService({ store: mongoosePaymentStore });
+const walletPaymentService = createWalletPaymentService({ store: mongoosePaymentStore });
 
 const sendError = (req, res, error) => {
-  if (error instanceof DemoPaymentError || error instanceof PaymentLifecycleError) return res.status(error.status).json({ success: false, code: error.code, message: publicMessage(error.code) });
+  if (error instanceof WalletPaymentError || error instanceof DemoPaymentError || error instanceof PaymentLifecycleError) {
+    return res.status(error.status).json({ success: false, code: error.code, message: publicMessage(error.code) });
+  }
   if (error?.name === 'ValidationError' || error?.name === 'CastError') return res.status(400).json({ success: false, code: 'INVALID_PAYMENT_REQUEST', message: 'Invalid payment request.' });
   return sendInternalServerError(req, res, error, 'payments.request');
 };
@@ -39,6 +43,8 @@ function publicMessage(code) {
     INVALID_WEBHOOK_SIGNATURE: 'Webhook signature verification failed.',
     INVALID_WEBHOOK_EVENT_ID: 'Webhook event identifier is invalid.',
     WEBHOOK_PROCESSING: 'Webhook event is already being processed. Retry shortly.',
+    INSUFFICIENT_WALLET_BALANCE: 'Insufficient Safarix Wallet balance for this booking.',
+    WALLET_PAYMENT_NOT_AVAILABLE: 'Wallet payment is unavailable for this booking.',
   };
   return messages[code] || 'Unable to process this payment request.';
 }
@@ -52,6 +58,17 @@ export const startBookingPayment = async (req, res) => {
   try {
     const data = await lifecycle.start({ bookingId: req.params.bookingId, userId: req.user.id });
     return res.status(201).json({ success: true, data });
+  } catch (error) { return sendError(req, res, error); }
+};
+
+export const payBookingWithWallet = async (req, res) => {
+  try {
+    const data = await walletPaymentService.pay({
+      bookingId: req.params.bookingId,
+      userId: req.user.id,
+      amount: req.body?.amount,
+    });
+    return res.status(200).json({ success: true, data });
   } catch (error) { return sendError(req, res, error); }
 };
 

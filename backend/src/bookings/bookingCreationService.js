@@ -24,13 +24,16 @@ export function isLocalDemoBookingEnabled(env = process.env, connection = mongoo
     if (error instanceof MongoConfigurationError) return false;
     throw error;
   }
-  return config.mode === 'LOCAL_SCRATCH'
+  const host = String(connection?.host || '').toLowerCase();
+  return config.mode === 'ATLAS'
     && connection?.readyState === 1
-    && connection.host === '127.0.0.1'
-    && Number(connection.port) === 27017
-    && connection.client?.options?.directConnection === true
+    && host.length > 0
+    && host !== 'localhost'
+    && !host.endsWith('.localhost')
+    && host !== '::1'
+    && !/^127(?:\.\d{1,3}){3}$/.test(host)
     && connection.name === config.databaseName
-    && connection.name !== 'gsrtc_tracker';
+    && ['development', 'test'].includes(environment);
 }
 
 export function localDemoPnr(userId, requestId) {

@@ -18,11 +18,12 @@ const service = (overrides = {}) => createTrackingService({
   ...overrides,
 });
 
-const update = await service().updateLocation({ conductor, scheduleId: 'schedule-1', latitude: 23.0225, longitude: 72.5714 });
-check('valid location persists server-associated bus, schedule, active session, and server timestamp', () => {
+const update = await service().updateLocation({ conductor, scheduleId: 'schedule-1', latitude: 23.0225, longitude: 72.5714, speedKmh: 42.36 });
+check('valid location persists server-associated bus, schedule, active session, speed, and server timestamp', () => {
   assert.equal(update.busId, 'bus-1'); assert.equal(update.scheduleId, 'schedule-1');
   assert.equal(saved.at(-1).trackingSessionId, 'session-1'); assert.equal(saved.at(-1).timestamp, now);
   assert.equal(saved.at(-1).latitude, 23.0225); assert.equal(saved.at(-1).longitude, 72.5714);
+  assert.equal(saved.at(-1).speedKmh, 42.4); assert.equal(update.speedKmh, 42.4);
 });
 
 for (const [latitude, longitude, label] of [

@@ -215,6 +215,26 @@ export const listBuses = async (req, res) => {
   }
 };
 
+export const listBusTypes = async (req, res) => {
+  try {
+    const [types, counts] = await Promise.all([
+      BusType.find().sort({ totalSeats: 1, typeName: 1 }).lean(),
+      Seat.aggregate([{ $group: { _id: '$busTypeId', count: { $sum: 1 } } }]),
+    ]);
+    const seatCountByType = new Map(counts.map((row) => [String(row._id), row.count]));
+    const data = types.map((type) => ({
+      id: String(type._id),
+      typeName: type.typeName,
+      totalSeats: Number(type.totalSeats),
+      layoutPattern: type.layoutPattern || '',
+      configuredSeats: seatCountByType.get(String(type._id)) || 0,
+    }));
+    return res.status(200).json({ success: true, count: data.length, data });
+  } catch (error) {
+    return sendInternalServerError(req, res, error, 'buses.types');
+  }
+};
+
 export const getBusSeatLayout = async (req, res) => {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid bus ID.' });
   try {

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Arrow, BusMark, Pin } from "../icons.jsx";
+import { openStreetMapUrl } from "../LiveLocationMap.jsx";
 
 export default function LocalBusCard({ bus, location, route, from = "", to = "" }) {
   const query = new URLSearchParams();
@@ -29,8 +30,24 @@ export default function LocalBusCard({ bus, location, route, from = "", to = "" 
       <div className="rounded-2xl border border-paper-line bg-paper/60 p-4">
         {hasCoordinates ? (
           <>
-            <p className="flex items-center gap-2 text-xs font-bold text-ink"><Pin className="h-4 w-4 text-signal" />{location.locationStatus === "CURRENT" ? "Reported GPS coordinates" : "Last reported GPS coordinates"}</p>
-            <p className="mt-2 font-mono text-sm font-semibold text-ink tnum">{Number(coordinates.latitude).toFixed(5)}, {Number(coordinates.longitude).toFixed(5)}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex items-center gap-2 text-xs font-bold text-ink">
+                <Pin className="h-4 w-4 text-signal" />
+                {location.locationStatus === "CURRENT" ? "Reported GPS coordinates" : "Last reported GPS coordinates"}
+              </p>
+              <a
+                href={openStreetMapUrl(coordinates.latitude, coordinates.longitude, 15)}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[11px] font-bold text-signal hover:underline"
+              >
+                Open on map 🗺️
+              </a>
+            </div>
+            <p className="mt-2 font-mono text-sm font-semibold text-ink tnum">
+              {Number(coordinates.latitude).toFixed(5)}, {Number(coordinates.longitude).toFixed(5)}
+              {coordinates.speedKmh > 0 ? ` · ${Math.round(coordinates.speedKmh)} km/h` : ""}
+            </p>
             {reportTime && <p className="mt-1 text-[11px] text-ink-400">Reported {reportTime}</p>}
           </>
         ) : (

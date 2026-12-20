@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Booking, BookingPassenger, BookingSeat, Cancellation, Payment, PaymentAttempt, Schedule, Seat, Ticket } from '../models/index.js';
+import { Booking, BookingPassenger, BookingSeat, Cancellation, Payment, PaymentAttempt, Schedule, Seat, Ticket, User } from '../models/index.js';
 import { createCancellationService } from '../bookings/cancellationService.js';
 import { createUserNotification, tryAutoRefund } from './featureController.js';
 import { buildCancellationEmail, mailer } from '../utils/mailer.js';
@@ -248,6 +248,7 @@ const cancellationStore = {
     }
   },
   markPaymentRefunded: (bookingId) => Payment.updateOne({ bookingId, status: { $in: ['PAID', 'DEMO'] } }, { $set: { status: 'REFUNDED' } }),
+  creditWallet: (userId, amount) => User.updateOne({ _id: userId }, { $inc: { walletBalance: amount } }),
 };
 const cancellationService = createCancellationService(cancellationStore);
 

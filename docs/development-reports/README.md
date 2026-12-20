@@ -13,7 +13,8 @@ of how the system evolved and why certain safeguards exist.
 > | `gsrtc-tracker/` | `passenger-web/` |
 > | `safarix admin site/` | `admin-portal/` |
 >
-> Command output and counts quoted in them describe the state of the code at the time they were
+> They also describe the local MongoDB setup used at the time; the project now uses MongoDB Atlas
+> only. Command output and counts quoted in them describe the state of the code at the time they were
 > written. For current setup instructions use the root [README](../../README.md).
 
 | Report | Topic |
@@ -23,7 +24,7 @@ of how the system evolved and why certain safeguards exist.
 | [phase12-local-e2e-setup.md](./phase12-local-e2e-setup.md) | Safe local end-to-end test setup procedure |
 | [phase14-local-e2e-report.md](./phase14-local-e2e-report.md) | Local end-to-end test report |
 | [phase16-final-qa-report.md](./phase16-final-qa-report.md) | Final QA report |
-| [admin-first-account-bootstrap.md](./admin-first-account-bootstrap.md) | How the first local admin account is created |
+| [admin-first-account-bootstrap.md](./admin-first-account-bootstrap.md) | How the first admin account is created |
 | [phase8-payment-integration.md](./phase8-payment-integration.md) | Payment integration scaffold |
 | [phase9-payment-lifecycle.md](./phase9-payment-lifecycle.md) | Payment lifecycle design |
 | [phase15-payment-readiness.md](./phase15-payment-readiness.md) | Payment readiness review |

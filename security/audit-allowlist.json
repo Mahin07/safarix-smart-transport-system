@@ -1,0 +1,7 @@
+[
+  {
+    "id": "GHSA-qmhq-mh7j-xr7c",
+    "package": "mongodb",
+    "reason": "Every mongodb 6.x driver is affected; the fix needs mongoose 9 (major upgrade, not yet approved). Exploiting it needs control of DNS for the Atlas SRV record. Remove this entry after the mongoose 9 upgrade."
+  }
+]

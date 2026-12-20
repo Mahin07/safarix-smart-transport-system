@@ -119,13 +119,8 @@ export const entitySchemas = {
     ['number', 'Bus number'],
     ['registration', 'Registration number'],
     ['name', 'Bus name'],
-    [
-      'type',
-      'Bus type',
-      'select',
-      ['AC Sleeper', 'AC Seater', 'Volvo Multi-axle', 'Non-AC Seater'],
-    ],
-    ['seats', 'Total seats', 'number'],
+    ['type', 'Bus type', 'select'],
+    ['seats', 'Total seats', 'select'],
     [
       'status',
       'Status',
@@ -211,6 +206,7 @@ export const entitySchemas = {
     ['employeeId', 'Employee ID'],
     ['name', 'Name'],
     ['phone', 'Phone'],
+    ['bus', 'Assigned bus'],
     ['license', 'License number'],
     ['expiry', 'License expiry', 'date'],
     ['experience', 'Experience'],

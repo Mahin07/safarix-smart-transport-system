@@ -33,6 +33,7 @@ export function createTrackingHandlers({ service = trackingService, resolveCondu
           scheduleId: req.params.id,
           latitude: req.body?.latitude,
           longitude: req.body?.longitude,
+          speedKmh: req.body?.speedKmh,
         });
         return res.status(201).json({ success: true, data });
       } catch (error) {

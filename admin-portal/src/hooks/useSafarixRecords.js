@@ -14,13 +14,20 @@ const useSafarixRecords = (entity) => {
     if (EDITABLE_ENTITIES.includes(entity)) {
       try {
         const row = await saveAdminRecord(entity, draft, previous)
+        const previousId = previous ? String(previous.id || previous._id) : null
+        const savedId = String(row.id || row._id)
+        const createdNewRow = !previous || (previousId && savedId && previousId !== savedId)
         updateRows(storageKey, (rows) => {
-          if (!previous) return [row, ...rows]
+          if (createdNewRow) return [row, ...rows]
           return rows.map((item) =>
-            String(item.id || item._id) === String(previous.id || previous._id) ? row : item,
+            String(item.id || item._id) === previousId ? row : item,
           )
         })
-        notify(`${pageNames[entity] || entity} ${previous ? 'updated' : 'added'} successfully.`)
+        notify(
+          `${pageNames[entity] || entity} ${
+            !previous ? 'added' : createdNewRow ? 'rescheduled as a new trip' : 'updated'
+          } successfully.`,
+        )
         return row
       } catch (error) {
         notify(error.message || `Could not save ${entity}.`, 'danger')

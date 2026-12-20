@@ -65,7 +65,7 @@ Package scripts `test:phase36`, `test:phase4`, `test:phase5`, `test:phase6`, `te
 
 ## Browser availability and changes
 
-The computer-use runtime reported no available app/browser surfaces; attempts to open the local URLs in its IAB/Chrome browser returned “Browser is not available.” The local HTTP GET checks above confirm the frontends are served but are not browser E2E tests. No source files or application/database records were changed. Only this report was created; builds generated their usual output directories (`gsrtc-tracker/dist` and `safarix admin site/build`).
+No browser was available for automated checks; attempts to open the local URLs in a browser returned “Browser is not available.” The local HTTP GET checks above confirm the frontends are served but are not browser E2E tests. No source files or application/database records were changed. Only this report was created; builds generated their usual output directories (`gsrtc-tracker/dist` and `safarix admin site/build`).
 
 **Next step:** Use an existing authorized browser session to verify Admin login and the Passenger UI against the already-running local apps; keep Conductor and Razorpay flows marked unverified until approved access and prerequisites exist.
 

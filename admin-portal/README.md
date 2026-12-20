@@ -8,8 +8,9 @@ with SAFARIX-specific pages and data layer on top.
 ## Screens
 
 Dashboard, Users, Buses (with seat layouts), Routes, Schedules, Staff (drivers and conductors,
-conductor password reset), Bookings, Payments, Refunds, Group Reservations, Live Tracking,
-Crowd Management, SOS Alerts, Contact Messages, Maintenance, Reports and Analytics, Settings.
+conductor password reset), Bookings, Payments, Refunds, Group Reservations, Live Tracking (map of
+buses on running trips, using Leaflet and OpenStreetMap), Crowd Management, SOS Alerts
+(acknowledge/resolve), Contact Messages, Maintenance, Reports and Analytics, Settings.
 
 ## Setup
 
@@ -19,24 +20,32 @@ Requires the [backend](../backend) running and at least one admin account
 ```bash
 cd admin-portal
 npm install
-cp .env.example .env     # optional; PowerShell: Copy-Item .env.example .env
+cp .env.example .env     # optional for development; PowerShell: Copy-Item .env.example .env
 npm start                # http://localhost:5174
 ```
 
-Set `VITE_API_BASE_URL` in `.env` only if the API is not at the default `http://127.0.0.1:5000/api/v1`.
-Sign in at `/#/authentication/login` (the app uses hash-based URLs).
+For development, set `VITE_API_BASE_URL` in `.env` only if the API is not at the default
+`http://127.0.0.1:5000/api/v1`. **Production builds require it** and stop if it is missing or not
+`https://`. Sign in at `/#/authentication/login` (the app uses hash-based URLs).
 
 ## Scripts
 
 | Script | Purpose |
 |---|---|
 | `npm start` | Development server (port 5174) |
-| `npm run build` | Production build into `build/` |
+| `npm run build` | Production build into `build/` (needs `VITE_API_BASE_URL`) |
 | `npm run serve` | Preview the production build |
-| `npm run test:api-contract` | API client contract test |
+| `npm test` | API client contract test and build check |
 | `npm run lint` | ESLint and Prettier (currently reports existing style findings) |
+
+## Deployment
+
+[`vercel.json`](./vercel.json) configures Vercel: Vite build into `build/` and basic security
+headers. Hash-based URLs need no rewrite rules. In Vercel set the Root Directory to `admin-portal`
+and add `VITE_API_BASE_URL` for production, then redeploy.
 
 ## Source layout
 
-`src/pages` (Safarix screens), `src/views` (login and error pages), `src/layout`, `src/components`,
-`src/context` (data provider), `src/utils` (API client), `src/scss` (styles).
+`src/pages` (Safarix screens), `src/views` (login and error pages), `src/layout`, `src/components`
+(including `safarix/LiveLocationMap` and `safarix/StaffCombobox`), `src/context` (data provider),
+`src/utils` (API client), `src/scss` (styles).

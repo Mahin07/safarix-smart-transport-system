@@ -19,6 +19,13 @@ export function validateCoordinates(latitude, longitude) {
   return { latitude, longitude };
 }
 
+export function normalizeSpeedKmh(speedKmh) {
+  if (speedKmh === undefined || speedKmh === null || speedKmh === '') return 0;
+  const numeric = typeof speedKmh === 'number' ? speedKmh : Number(speedKmh);
+  if (!Number.isFinite(numeric) || numeric < 0 || numeric > 300) return 0;
+  return Math.round(numeric * 10) / 10;
+}
+
 export function getLocationFreshness(location, now = new Date(), staleAfterMs = LOCATION_STALE_AFTER_MS) {
   if (!location?.timestamp) return 'UNAVAILABLE';
   const timestamp = new Date(location.timestamp).getTime();
@@ -38,8 +45,9 @@ export function createTrackingService({
   staleAfterMs = LOCATION_STALE_AFTER_MS,
 }) {
   return {
-    async updateLocation({ conductor, scheduleId, latitude, longitude }) {
+    async updateLocation({ conductor, scheduleId, latitude, longitude, speedKmh }) {
       const coordinates = validateCoordinates(latitude, longitude);
+      const speed = normalizeSpeedKmh(speedKmh);
       const schedule = await resolveAssignedSchedule({ conductor, scheduleId });
       if (!schedule) throw new TrackingError(404, 'ASSIGNED_TRIP_NOT_FOUND');
       if (idOf(schedule._id) !== idOf(scheduleId) || schedule.status !== 'RUNNING' || !schedule.busId) {
@@ -57,6 +65,7 @@ export function createTrackingService({
         scheduleId: idOf(schedule._id),
         trackingSessionId: idOf(session._id),
         ...coordinates,
+        speedKmh: speed,
         timestamp: clock(),
       });
       return {
@@ -64,6 +73,7 @@ export function createTrackingService({
         scheduleId: idOf(schedule._id),
         latitude: saved.latitude,
         longitude: saved.longitude,
+        speedKmh: saved.speedKmh ?? speed,
         timestamp: saved.timestamp,
         locationStatus: 'CURRENT',
       };
@@ -90,6 +100,7 @@ export function createTrackingService({
             location: isAssociated ? {
               latitude: location.latitude,
               longitude: location.longitude,
+              speedKmh: location.speedKmh ?? 0,
               timestamp: location.timestamp,
             } : null,
           };

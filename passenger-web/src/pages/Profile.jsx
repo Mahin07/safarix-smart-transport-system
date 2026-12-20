@@ -177,6 +177,9 @@ export default function Profile() {
             </div>
 
             <div className="flex items-center gap-3">
+              <span className="px-3.5 py-1.5 rounded-full bg-white/15 text-white border border-white/20 text-xs font-bold font-mono">
+                👛 Wallet: ₹ {Number(user.walletBalance ?? 0).toLocaleString("en-IN")}
+              </span>
               <span className="px-3.5 py-1.5 rounded-full bg-emerald-500/20 text-emerald-200 border border-emerald-400/30 text-xs font-semibold">
                 ✓ Active Passenger
               </span>

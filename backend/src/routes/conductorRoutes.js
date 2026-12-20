@@ -1,5 +1,6 @@
 import express from 'express';
 import {
+  changeConductorPassword,
   getAssignedTripPassengers,
   issueLocalTicket,
   listAssignedTrips,
@@ -12,6 +13,7 @@ import { requireRole, verifyToken } from '../middleware/auth.js';
 
 const router = express.Router();
 router.use(verifyToken, requireRole('CONDUCTOR'));
+router.post('/change-password', changeConductorPassword);
 router.get('/trips', listAssignedTrips);
 router.get('/trips/:id/passengers', getAssignedTripPassengers);
 router.patch('/trips/:id/status', updateAssignedTripStatus);

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocalNetwork } from "../utils/localNetworkApi.js";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { Arrow, BusMark, Pin, Route as RouteIcon } from "../components/icons.jsx";
+import LiveLocationMap from "../components/LiveLocationMap.jsx";
 import LocalStopTimeline from "../components/local/LocalStopTimeline.jsx";
 import { getLocalBus } from "../data/localBuses.js";
 import { getLocalRoute, getRouteSummary } from "../data/localRoutes.js";
@@ -88,11 +89,29 @@ export default function LocalBusDetails() {
                 <h2 className="text-sm font-bold text-ink">Reported bus location 📍</h2>
               </div>
               {hasCoordinates ? (
-                <>
-                  <p className={`mt-4 text-sm font-semibold ${locationReport.locationStatus === "CURRENT" ? "text-status-success" : "text-amber-700"}`}>{locationReport.locationStatus === "CURRENT" ? "Current location report" : "Last reported location · may be stale"}</p>
-                  <p className="mt-2 font-mono text-sm font-semibold text-ink tnum">{Number(coordinates.latitude).toFixed(5)}, {Number(coordinates.longitude).toFixed(5)}</p>
-                  {reportTimeLabel && <p className="mt-1 text-xs text-ink-400">Reported {reportTimeLabel}</p>}
-                </>
+                <div className="mt-4 space-y-3">
+                  <p className={`text-sm font-semibold ${locationReport.locationStatus === "CURRENT" ? "text-status-success" : "text-amber-700"}`}>
+                    {locationReport.locationStatus === "CURRENT" ? "Current location report" : "Last reported location · may be stale"}
+                  </p>
+                  <p className="font-mono text-sm font-semibold text-ink tnum">
+                    {Number(coordinates.latitude).toFixed(5)}, {Number(coordinates.longitude).toFixed(5)}
+                    {coordinates.speedKmh > 0 ? ` · ${Math.round(coordinates.speedKmh)} km/h` : ""}
+                  </p>
+                  {reportTimeLabel && <p className="text-xs text-ink-400">Reported {reportTimeLabel}</p>}
+                  <LiveLocationMap
+                    heightClass="h-56 sm:h-64"
+                    markers={[
+                      {
+                        id: bus.busId,
+                        latitude: coordinates.latitude,
+                        longitude: coordinates.longitude,
+                        title: `Bus ${bus.busNumber}`,
+                        subtitle: `${getRouteSummary(route)}${reportTimeLabel ? ` · ${reportTimeLabel}` : ""}`,
+                        badge: bus.busNumber,
+                      },
+                    ]}
+                  />
+                </div>
               ) : (
                 <p role="status" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm leading-relaxed text-amber-900">
                   {trackingUnavailable ? "Location updates could not be loaded. No simulated position or ETA is shown." : "No live GPS position has been reported for this bus. No simulated position or ETA is shown."}
